@@ -1,0 +1,9 @@
+{
+  "name": "stayease-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:vercel": "cd server && npm install && npx prisma generate && npm run build && cd ../client && npm install --legacy-peer-deps && npm run build"
+  }
+}
