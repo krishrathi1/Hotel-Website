@@ -1,0 +1,348 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  passwordHash      String
+  phone             String?
+  role              String    @default("USER") // USER | ADMIN
+  isActive          Boolean   @default(true)
+  emailVerified     Boolean   @default(false)
+  verificationToken String?
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  avatarUrl         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  bookings      Booking[]
+  reviews       Review[]
+  wishlists     Wishlist[]
+  cancellations Cancellation[]
+  notifications Notification[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Hotel {
+  id                   String   @id @default(cuid())
+  name                 String
+  slug                 String   @unique
+  description          String
+  city                 String
+  country              String
+  address              String
+  latitude             Float
+  longitude            Float
+  starRating           Int      @default(4)
+  propertyType         String   @default("Hotel") // Hotel | Resort | Villa | Boutique | Mountain Lodge
+  distanceFromCenterKm Float    @default(1.5)
+  cancellationPolicy   String   @default("FLEXIBLE") // FLEXIBLE | MODERATE | STRICT
+  freeCancellationHours Int     @default(48)
+  breakfastIncluded    Boolean  @default(false)
+  contactEmail         String
+  contactPhone         String
+  isTrending           Boolean  @default(false)
+  isFeatured           Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  images        HotelImage[]
+  rooms         Room[]
+  bookings      Booking[]
+  reviews       Review[]
+  wishlists     Wishlist[]
+  amenities     HotelAmenity[]
+
+  @@index([city])
+  @@index([propertyType])
+  @@index([starRating])
+}
+
+model HotelImage {
+  id        String  @id @default(cuid())
+  hotelId   String
+  url       String
+  caption   String?
+  isPrimary Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@index([hotelId])
+}
+
+model Room {
+  id                 String   @id @default(cuid())
+  hotelId            String
+  name               String
+  type               String   // STANDARD | DELUXE | PREMIUM | SUITE
+  description        String
+  bedType            String
+  maxGuests          Int      @default(2)
+  sizeSqFt           Int      @default(280)
+  pricePerNight      Float
+  totalInventory     Int      @default(5)
+  amenitiesJson      String   @default("[]")
+  imageUrl           String
+  cancellationPolicy String   @default("FLEXIBLE")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  hotel     Hotel           @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  inventory RoomInventory[]
+  bookings  Booking[]
+
+  @@index([hotelId])
+  @@index([type])
+  @@index([pricePerNight])
+}
+
+model RoomInventory {
+  id             String   @id @default(cuid())
+  roomId         String
+  date           String   // YYYY-MM-DD
+  availableRooms Int
+  priceOverride  Float?
+  updatedAt      DateTime @updatedAt
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, date])
+  @@index([roomId, date])
+}
+
+model Booking {
+  id              String   @id @default(cuid())
+  bookingCode     String   @unique
+  userId          String
+  hotelId         String
+  roomId          String
+  checkIn         String   // YYYY-MM-DD
+  checkOut        String   // YYYY-MM-DD
+  nights          Int
+  roomsCount      Int      @default(1)
+  adults          Int      @default(2)
+  children        Int      @default(0)
+  roomPriceTotal  Float
+  taxes           Float
+  serviceFee      Float
+  discountAmount  Float    @default(0)
+  totalAmount     Float
+  couponCode      String?
+  status          String   @default("CONFIRMED") // PENDING | CONFIRMED | CANCELLED | COMPLETED
+  specialRequests String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hotel        Hotel          @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  room         Room           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  guests       BookingGuest[]
+  payment      Payment?
+  cancellation Cancellation?
+  reviews      Review[]
+
+  @@index([userId])
+  @@index([hotelId])
+  @@index([roomId])
+  @@index([status])
+  @@index([bookingCode])
+}
+
+model BookingGuest {
+  id        String  @id @default(cuid())
+  bookingId String
+  fullName  String
+  email     String
+  phone     String
+  isPrimary Boolean @default(true)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+}
+
+model Payment {
+  id             String    @id @default(cuid())
+  bookingId      String    @unique
+  amount         Float
+  currency       String    @default("USD")
+  method         String    // UPI | CREDIT_CARD | DEBIT_CARD | NET_BANKING | WALLET
+  provider       String    @default("StayEase Sandbox")
+  transactionRef String    @unique
+  maskedDetails  String?
+  status         String    @default("SUCCEEDED") // PENDING | SUCCEEDED | FAILED | REFUNDED
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([status])
+}
+
+model Review {
+  id                String   @id @default(cuid())
+  userId            String
+  hotelId           String
+  bookingId         String?
+  overallRating     Float
+  cleanlinessRating Float    @default(5)
+  serviceRating     Float    @default(5)
+  locationRating    Float    @default(5)
+  valueRating       Float    @default(5)
+  comment           String
+  isVerified        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hotel   Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([hotelId])
+  @@index([userId])
+}
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  hotelId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, hotelId])
+  @@index([userId])
+}
+
+model Amenity {
+  id       String @id @default(cuid())
+  name     String @unique
+  slug     String @unique
+  icon     String
+  category String @default("General")
+
+  hotels HotelAmenity[]
+}
+
+model HotelAmenity {
+  id        String @id @default(cuid())
+  hotelId   String
+  amenityId String
+
+  hotel   Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  amenity Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@unique([hotelId, amenityId])
+  @@index([hotelId])
+  @@index([amenityId])
+}
+
+model Coupon {
+  id               String   @id @default(cuid())
+  code             String   @unique
+  description      String
+  discountType     String   // PERCENT | FLAT
+  discountValue    Float
+  minBookingAmount Float    @default(0)
+  maxDiscount      Float?
+  validFrom        DateTime @default(now())
+  validTo          DateTime
+  isActive         Boolean  @default(true)
+  usageCount       Int      @default(0)
+}
+
+model Cancellation {
+  id              String   @id @default(cuid())
+  bookingId       String   @unique
+  userId          String
+  reason          String
+  refundAmount    Float
+  cancellationFee Float
+  refundStatus    String   @default("PROCESSED") // NONE | PENDING | PROCESSED
+  cancelledAt     DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // BOOKING_CONFIRMED | PAYMENT_SUCCEEDED | BOOKING_CANCELLED | REFUND_PROCESSED | REMINDER | ACCOUNT
+  title     String
+  message   String
+  channel   String   @default("EMAIL") // EMAIL | IN_APP
+  isRead    Boolean  @default(false)
+  sentAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AiConversation {
+  id        String   @id @default(cuid())
+  sessionId String
+  userId    String?
+  title     String   @default("New StayEase Chat")
+  stateJson String   @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages AiMessage[]
+  toolLogs AiToolLog[]
+
+  @@index([sessionId])
+  @@index([userId])
+}
+
+model AiMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String   // user | assistant
+  content        String
+  hotelsJson     String?
+  roomsJson      String?
+  bookingJson    String?
+  createdAt      DateTime @default(now())
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+model AiToolLog {
+  id             String   @id @default(cuid())
+  conversationId String
+  sessionId      String
+  userId         String?
+  userMessage    String
+  toolName       String
+  argsJson       String
+  status         String   // SUCCESS | FAILED
+  durationMs     Int
+  bookingId      String?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([toolName])
+  @@index([status])
+}
+
