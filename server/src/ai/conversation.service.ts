@@ -1,6 +1,7 @@
 import { prisma } from "../lib/prisma.js";
 
 export interface ConversationState {
+  isMuseSession?: boolean;
   destination?: string;
   checkIn?: string;
   checkOut?: string;

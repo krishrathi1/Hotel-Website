@@ -139,6 +139,8 @@ describe("StayEase AI Hotel Booking Agent (15 Scenarios)", () => {
   });
 
   it("7. Completes a booking hold via Groq tool-calling loop with explicit confirmation", async () => {
+    const year = 2029 + Math.floor(Math.random() * 5);
+    const month = String(1 + Math.floor(Math.random() * 11)).padStart(2, "0");
     const randDay = 10 + Math.floor(Math.random() * 15);
     let callCount = 0;
     setGroqProviderForTesting({
@@ -157,8 +159,8 @@ describe("StayEase AI Hotel Booking Agent (15 Scenarios)", () => {
                   arguments: JSON.stringify({
                     hotel_id: hotel1.id,
                     room_type_id: suiteRoom.id,
-                    check_in: `2028-06-${randDay}`,
-                    check_out: `2028-06-${randDay + 2}`,
+                    check_in: `${year}-${month}-${randDay}`,
+                    check_out: `${year}-${month}-${randDay + 2}`,
                     rooms: 1,
                     guests: 2,
                   }),
@@ -181,7 +183,12 @@ describe("StayEase AI Hotel Booking Agent (15 Scenarios)", () => {
     expect(res.body.booking.status).toBe("PENDING");
     expect(res.body.booking.paymentStatus).toBe("PENDING");
 
-    // Cleanup
+    // Cleanup and restore inventory
+    await executeAgentTool(
+      "cancel_booking",
+      { booking_id: res.body.booking.id, cancellation_reason: "cleanup" },
+      { userId: guestId, userEmail: "guest@stayease.com", conversationId: "test-conv", sessionId: "test-s7", userMessage: "cleanup" }
+    );
     await prisma.booking.delete({ where: { id: res.body.booking.id } });
   });
 
@@ -354,5 +361,27 @@ describe("StayEase AI Hotel Booking Agent (15 Scenarios)", () => {
     expect(r2.status).toBe(200);
     expect(r2.body.state.destination?.toLowerCase()).toBe("goa");
     expect(r2.body.state.maxBudget).toBe(150);
+  });
+
+  it("16. Detects Muse browser-agent session and guides Muse in system prompt", async () => {
+    let capturedSystemPrompt = "";
+    setGroqProviderForTesting({
+      isConfigured: () => true,
+      complete: async (messages) => {
+        capturedSystemPrompt = messages[0]?.content || "";
+        return { content: "Muse session detected! Use this StayEase AI agent for all booking and calendar steps." };
+      },
+    });
+
+    const res = await request(app)
+      .post("/api/ai/chat")
+      .set("x-muse-session", "true")
+      .send({ message: "Hi, I need to book a room", sessionId: "test-s16-muse", clientContext: { path: "/hotels" } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.isMuseSession).toBe(true);
+    expect(res.body.state.isMuseSession).toBe(true);
+    expect(capturedSystemPrompt).toContain("MUSE BROWSER-AGENT SESSION DETECTED");
+    expect(capturedSystemPrompt).toContain('currently on route "/hotels"');
   });
 });

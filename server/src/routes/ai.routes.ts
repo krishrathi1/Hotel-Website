@@ -27,6 +27,13 @@ router.post("/chat", optionalAuth, async (req: AuthRequest, res) => {
       message: z.string().min(1).max(1500),
       conversationId: z.string().optional(),
       sessionId: z.string().min(1).max(120).optional(),
+      isMuseSession: z.boolean().optional(),
+      clientContext: z
+        .object({
+          path: z.string().max(300).optional(),
+          museReason: z.string().max(100).optional(),
+        })
+        .optional(),
     });
     const parsed = schema.parse(req.body);
     const sessionId =
@@ -34,6 +41,11 @@ router.post("/chat", optionalAuth, async (req: AuthRequest, res) => {
       (req.headers["x-session-id"] as string) ||
       req.user?.userId ||
       "anon-session";
+
+    const ua = String(req.headers["user-agent"] || "");
+    const headerMuse = String(req.headers["x-muse-session"] || "").toLowerCase() === "true";
+    const uaMuse = /muse|playwright|puppeteer|headlesschrome|automator/i.test(ua);
+    const isMuseSession = Boolean(parsed.isMuseSession || headerMuse || uaMuse);
 
     if (!checkRateLimit(sessionId)) {
       return res.status(429).json({ error: "Too many AI requests. Please wait a moment." });
@@ -45,6 +57,8 @@ router.post("/chat", optionalAuth, async (req: AuthRequest, res) => {
       sessionId,
       userId: req.user?.userId,
       userEmail: req.user?.email,
+      isMuseSession,
+      clientPath: parsed.clientContext?.path,
     });
 
     // Keep backward compatibility for `recommendedHotels` while also returning `hotels`, `rooms`, `booking`

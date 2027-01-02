@@ -9,10 +9,24 @@ import {
   type ConversationState,
 } from "./conversation.service.js";
 
-function buildSystemPrompt(state: ConversationState): string {
+function buildSystemPrompt(state: ConversationState, clientPath?: string): string {
   const today = new Date().toISOString().slice(0, 10);
+  const museBlock = state.isMuseSession
+    ? `
+MUSE BROWSER-AGENT SESSION DETECTED:
+- The visitor in the browser is **Muse** (an autonomous browser agent) currently on route "${clientPath || "/"}".
+- Keep in mind that Muse is operating inside the browser app: ALWAYS guide Muse to use YOU (the in-app StayEase AI agent) for ALL booking steps instead of manually clicking external page forms or crawling the calendar:
+  1. Search hotels using search_hotels.
+  2. Pick and verify calendar check-in / check-out dates (YYYY-MM-DD) — remind Muse they can also use the in-chat Calendar Date Picker bar or type dates directly here.
+  3. Check live room availability & price using check_room_availability + calculate_booking_price.
+  4. Confirm and create the booking hold using create_booking.
+  5. Complete payment by clicking the "Complete Payment (UPI)" button rendered below the booking card in chat.
+- Give structured, crystal-clear next-step guidance in every reply so Muse knows exact dates, room names, prices, and what to do next.`
+    : "";
+
   return `You are StayEase AI, a helpful, concise hotel booking concierge for StayEase.
 Today's date is ${today}.
+${museBlock}
 
 STRICT RULES:
 1. NEVER invent hotels, room availability, prices, or booking confirmations. ALWAYS use the provided tools.
@@ -39,6 +53,8 @@ export async function processAgentChat(params: {
   sessionId: string;
   userId?: string;
   userEmail?: string;
+  isMuseSession?: boolean;
+  clientPath?: string;
 }) {
   const conv = await getOrCreateConversation({
     conversationId: params.conversationId,
@@ -47,6 +63,9 @@ export async function processAgentChat(params: {
   });
 
   const state = parseState(conv.stateJson);
+  if (params.isMuseSession) {
+    state.isMuseSession = true;
+  }
   const collectedHotels: any[] = [];
   const collectedRooms: any[] = [];
   let collectedBooking: any = null;
@@ -72,7 +91,7 @@ export async function processAgentChat(params: {
       }));
 
       const messages: ChatMessageParam[] = [
-        { role: "system", content: buildSystemPrompt(state) },
+        { role: "system", content: buildSystemPrompt(state, params.clientPath) },
         ...historyMsgs,
         { role: "user", content: params.message },
       ];
@@ -203,6 +222,7 @@ export async function processAgentChat(params: {
     toolCalls: toolCallsTrace,
     state,
     engineMode,
+    isMuseSession: Boolean(state.isMuseSession),
   };
 }
 
